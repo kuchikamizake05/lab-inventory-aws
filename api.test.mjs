@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createApp } from './api.mjs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('health, validation, and item lifecycle', async (t) => {
   const server = createApp().listen(0, '127.0.0.1');
@@ -23,4 +26,28 @@ test('health, validation, and item lifecycle', async (t) => {
   for (const method of ['GET','PUT','DELETE']) {
     assert.equal((await call(method,route,method==='PUT'?{name:'Kabel',quantity:1}:undefined)).status,404);
   }
+});
+
+test('file persistence and recovery after server restart', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'inventory-test-'));
+  const dbPath = join(dir, 'test.sqlite');
+  let server;
+  t.after(async () => {
+    if (server?.listening) await new Promise(resolve => server.close(resolve));
+    rmSync(dir, {recursive:true, force:true});
+  });
+  const start = async () => {
+    server = createApp(dbPath).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    return 'http://127.0.0.1:' + server.address().port;
+  };
+  let base = await start();
+  const created = await fetch(base + '/items', {method:'POST', body:JSON.stringify({name:'Kabel',quantity:5})});
+  assert.equal(created.status,201);
+  const item = await created.json();
+  await new Promise(resolve => server.close(resolve));
+  await assert.rejects(fetch(base + '/health'));
+  base = await start();
+  assert.equal((await fetch(base + '/health')).status,200);
+  assert.deepEqual(await (await fetch(base + '/items/' + item.itemId)).json(), item);
 });

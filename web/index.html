@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inventaris Lab · Buku Stok</title>
+<style>
+@font-face{font-family:Inter;src:url("./InterVariable.woff2") format("woff2");font-weight:100 900;font-display:swap}
+:root{--ink:#1d1d1f;--muted:#5f5f67;--line:#dfdfe5;--paper:#f5f5f7;--blue:#0261c5;--blue-dark:#004b9e}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+::selection{background:#dceaff;color:var(--ink)}input{caret-color:var(--blue)}
+.bar{background:#fff;border-bottom:1px solid var(--line)}.bar div,main{max-width:1140px;margin:auto;padding-inline:clamp(16px,4vw,48px)}
+.bar div,.hero,.controls,.tools,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bar div{min-height:58px}.bar small{color:var(--muted);text-align:right}.identity{display:flex;gap:9px;align-items:center}
+.bar strong,dt,th{font-size:12px;letter-spacing:.09em;text-transform:uppercase;font-weight:700}
+main{padding-block:48px}.hero{align-items:end;margin-bottom:28px}p{color:var(--muted);margin:0}
+h1{font-size:clamp(32px,5vw,48px);font-weight:680;line-height:1.12;letter-spacing:-.04em;margin:0 0 8px}h2{font-size:21px;font-weight:650;margin:0;letter-spacing:-.025em}
+button,input,select{font:inherit;color:inherit;border:1px solid #a9b6ba;border-radius:7px;padding:8px 11px;background:white}
+button{font-weight:650;cursor:pointer;white-space:nowrap}button:hover{background:#eef1ef}button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}.primary{background:var(--blue);border-color:var(--blue);color:white}.primary:hover{background:var(--blue-dark)}
+.metrics{display:grid;grid-template-columns:1fr 1fr 1.25fr;margin:0;overflow:hidden}
+.metrics,.panel{background:white;border:1px solid var(--line);border-radius:16px}
+.metrics div{padding:17px 20px}.metrics div+div{border-left:1px solid var(--line)}.metrics .attention .number{color:#845218}dd{margin:0}
+.distribution{display:grid;gap:8px;margin-block:16px 4px}
+.meter{height:6px;display:flex;gap:3px;overflow:hidden;border-radius:20px;background:#e0e5e1}
+.meter span{flex-grow:0;min-width:0}.meter [data-stock=ready]{background:#397e69}.meter [data-stock=low]{background:#b57c2b}.meter [data-stock=empty]{background:#a94f49}
+.stock-keys{display:flex;gap:8px;flex-wrap:wrap}.stock-keys button{font-size:12px;padding:4px 9px;border-radius:20px;border-color:var(--line)}
+.stock-keys [aria-pressed=true]{background:#e6effb;border-color:#c9dff7;color:var(--blue-dark)}
+.number{font-size:32px;font-weight:750;font-variant-numeric:tabular-nums}.caption{font-size:13px}
+#status{min-height:32px;padding-block:5px}.error,.danger{color:#9a302e}.panel{overflow:hidden}.controls{padding:15px 18px}
+table{width:100%;border-collapse:collapse;text-align:left}th{background:#f8f8fa;color:var(--muted)}
+th,td{padding:13px 18px;border-top:1px solid var(--line)}td:first-child{font-weight:600;overflow-wrap:anywhere}td:nth-child(2){font-variant-numeric:tabular-nums}tbody tr:hover{background:#f8f8fa}
+.actions{justify-content:end}.actions button{padding:5px 9px}.badge{display:inline-block;white-space:nowrap;border-radius:20px;padding:3px 9px;font-size:13px;font-weight:650}
+.ready{background:#e4f3eb;color:#1c604b}.low{background:#f8ecd4;color:#744411}.empty{background:#f9e5e1;color:#9a302e}
+.foot{padding:10px 18px;border-top:1px solid var(--line);font-size:13px}
+dialog{width:min(440px,calc(100% - 32px));border:1px solid var(--line);border-radius:12px;padding:22px;color:var(--ink)}
+dialog::backdrop{background:#14283b99}label.field{display:grid;gap:4px;margin-top:12px}dialog .actions{margin-top:16px}
+#form-error{margin-top:8px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:650px){.hero,.controls{align-items:stretch;flex-direction:column}.hero button{align-self:start}.tools{display:grid;grid-template-columns:1fr auto}.tools input{min-width:0;width:100%}
+.metrics div{padding:8px}.metrics dt{font-size:11px;letter-spacing:.03em}.number{font-size:24px}.caption{font-size:11px}th,td{padding:8px 6px}.actions{flex-wrap:wrap;gap:4px}.actions button{font-size:12px}}
+</style>
+<header class="bar"><div><strong class="identity"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 9 8-4.5M12 12 4 7.5M12 12v9M8 5.25l8 4.5"/></svg>Inventaris Lab</strong><small>Week 14 / Cloud Computing</small></div></header>
+<main>
+  <header class="hero">
+    <div><h1>Stok peralatan lab</h1><p>Pantau jumlah barang dan cek stok yang perlu diisi ulang.</p></div>
+    <button class="primary" id="add">+ Tambah barang</button>
+  </header>
+  <dl class="metrics" aria-label="Ringkasan stok">
+    <div><dt>Jenis barang</dt><dd class="number" id="kinds">—</dd><dd class="caption">Barang terdaftar</dd></div>
+    <div><dt>Total unit</dt><dd class="number" id="units">—</dd><dd class="caption">Unit dari semua barang</dd></div>
+    <div class="attention"><dt>Perlu perhatian</dt><dd class="number" id="attention">—</dd><dd class="caption">Menipis atau habis</dd></div>
+  </dl>
+  <div class="distribution">
+    <div class="meter" aria-hidden="true"><span data-stock="ready"></span><span data-stock="low"></span><span data-stock="empty"></span></div>
+    <div class="stock-keys" aria-label="Tampilkan berdasarkan stok">
+      <button type="button" data-stock="" aria-pressed="true">Semua</button>
+      <button type="button" data-stock="ready" aria-pressed="false">Tersedia</button>
+      <button type="button" data-stock="low" aria-pressed="false">Menipis</button>
+      <button type="button" data-stock="empty" aria-pressed="false">Habis</button>
+    </div>
+  </div>
+  <p id="status" role="status">Memuat daftar barang…</p>
+  <section class="panel" aria-labelledby="inventory-title">
+    <div class="controls"><h2 id="inventory-title">Daftar barang</h2><div class="tools">
+      <label class="sr" for="search">Cari nama barang</label><input id="search" type="search" placeholder="Cari nama barang…">
+      <label class="sr" for="filter">Filter status stok</label>
+      <select id="filter"><option value="">Semua status</option><option value="ready">Tersedia</option><option value="low">Menipis</option><option value="empty">Habis</option></select>
+    </div></div>
+    <table><thead><tr><th scope="col">Nama barang</th><th scope="col">Unit</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead><tbody></tbody></table>
+    <p class="foot"><span id="count" aria-live="polite"></span> · Stok menipis: 1–5 unit. Habis: 0 unit.</p>
+  </section>
+  <button id="retry" type="button" hidden>Muat ulang daftar</button>
+</main>
+<dialog aria-labelledby="dialog-title"><form>
+  <h2 id="dialog-title">Tambah barang</h2>
+  <div id="fields">
+    <label class="field">Nama barang<input name="name" required maxlength="120"></label>
+    <label class="field">Jumlah<input name="quantity" type="number" min="0" max="9007199254740991" step="1" required></label>
+  </div>
+  <p id="confirm-copy" hidden></p><p id="form-error" class="error" role="alert"></p>
+  <div class="actions"><button id="cancel" type="button">Batal</button><button class="primary" id="save">Simpan barang</button></div>
+</form></dialog>
+<script>
+const $ = selector => document.querySelector(selector);
+const table = $('tbody'), status = $('#status'), search = $('#search'), filter = $('#filter');
+const dialog = $('dialog'), form = $('form'), fields = $('#fields'), save = $('#save'), retry = $('#retry');
+const nameInput = form.elements.namedItem('name'), quantityInput = form.elements.namedItem('quantity');
+const stockKeys = [...document.querySelectorAll('.stock-keys button')];
+const types = {ready:'Tersedia', low:'Menipis', empty:'Habis'};
+const stock = quantity => quantity === 0 ? 'empty' : quantity <= 5 ? 'low' : 'ready';
+const number = new Intl.NumberFormat('id-ID');
+let items = [], loaded = false, mode, active, busy = false;
+
+async function request(method, path = '', data) {
+  let response;
+  try {
+    response = await fetch('/api/items' + path, {
+      method, ...(data ? {headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)} : {})
+    });
+  } catch { throw Error('Server tidak dapat dihubungi. Coba lagi.'); }
+  if (response.status >= 500) throw Error('API sedang tidak tersedia. Coba lagi.');
+  if (!response.ok) throw Error(response.status === 404 ? 'Barang tidak ditemukan.' : 'Periksa nama dan jumlah barang.');
+  return response.status === 204 ? null : response.json();
+}
+function button(label, item, onClick) {
+  const element = document.createElement('button');
+  element.type = 'button'; element.textContent = label;
+  element.setAttribute('aria-label', label + ' ' + item.name); element.onclick = onClick;
+  return element;
+}
+function render() {
+  const query = search.value.trim().toLocaleLowerCase('id');
+  const counts = {ready:0,low:0,empty:0};
+  for (const item of items) counts[stock(item.quantity)]++;
+  for (const key of stockKeys) {
+    const type = key.dataset.stock;
+    key.setAttribute('aria-pressed', String(type === filter.value));
+    key.textContent = (types[type] || 'Semua') + (loaded ? ' · ' + number.format(type ? counts[type] : items.length) : '');
+    if (type) $('.meter [data-stock='+type+']').style.flexGrow = counts[type];
+  }
+  const visible = items.filter(item => (!filter.value || stock(item.quantity) === filter.value) &&
+    item.name.toLocaleLowerCase('id').includes(query));
+  $('#kinds').textContent = loaded ? number.format(items.length) : '—';
+  $('#units').textContent = loaded ? number.format(items.reduce((sum, item) => sum + BigInt(item.quantity), 0n)) : '—';
+  $('#attention').textContent = loaded ? number.format(items.filter(item => stock(item.quantity) !== 'ready').length) : '—';
+  $('#count').textContent = loaded ? number.format(visible.length) + ' dari ' + number.format(items.length) + ' barang' : 'Daftar belum dimuat';
+  table.replaceChildren();
+  if (!visible.length) {
+    const td = table.insertRow().insertCell(); td.colSpan = 4;
+    td.textContent = !loaded ? 'Daftar belum tersedia.' : items.length ? 'Tidak ada barang yang cocok.' : 'Belum ada barang. Tambahkan barang pertama.';
+  }
+  for (const item of visible) {
+    const row = table.insertRow();
+    row.insertCell().textContent = item.name;
+    row.insertCell().textContent = number.format(item.quantity);
+    const badge = document.createElement('span'), type = stock(item.quantity);
+    badge.className = 'badge ' + type; badge.textContent = types[type]; row.insertCell().append(badge);
+    const actions = document.createElement('div'); actions.className = 'actions';
+    const remove = button('Hapus', item, () => open('delete', item)); remove.classList.add('danger');
+    actions.append(button('Edit', item, () => open('edit', item)), remove); row.insertCell().append(actions);
+  }
+}
+async function load() {
+  retry.disabled = true;
+  try {
+    items = await request('GET'); loaded = true; render();
+    status.textContent = ''; status.className = ''; retry.hidden = true;
+  } catch (error) {
+    status.textContent = error.message; status.className = 'error'; retry.hidden = false; render();
+  } finally { retry.disabled = false; }
+}
+function open(next, item) {
+  mode = next; active = item; form.reset();
+  const deleting = mode === 'delete';
+  fields.hidden = deleting; nameInput.disabled = quantityInput.disabled = deleting;
+  nameInput.value = item?.name ?? ''; quantityInput.value = item?.quantity ?? '';
+  $('#dialog-title').textContent = deleting ? 'Hapus barang?' : item ? 'Edit barang' : 'Tambah barang';
+  $('#confirm-copy').hidden = !deleting;
+  $('#confirm-copy').textContent = deleting ? 'Hapus “' + item.name + '” dari inventaris?' : '';
+  $('#form-error').textContent = ''; save.textContent = deleting ? 'Hapus barang' : 'Simpan barang';
+  dialog.showModal(); (deleting ? $('#cancel') : nameInput).focus();
+}
+form.onsubmit = async event => {
+  event.preventDefault(); if (busy) return;
+  busy = true; save.disabled = $('#cancel').disabled = true; $('#form-error').textContent = '';
+  try {
+    const deleting = mode === 'delete';
+    const data = deleting ? null : {name:nameInput.value.trim(),quantity:Number(quantityInput.value)};
+    const result = await request(deleting ? 'DELETE' : active ? 'PUT' : 'POST', active ? '/' + active.itemId : '', data);
+    if (loaded) {
+      if (deleting) items = items.filter(item => item.itemId !== active.itemId);
+      else if (active) items = items.map(item => item.itemId === active.itemId ? result : item);
+      else items.push(result);
+      render();
+    } else await load();
+    dialog.close();
+    $('#add').focus();
+    if (retry.hidden) {
+      status.className = '';
+      status.textContent = deleting ? 'Barang dihapus.' : active ? 'Perubahan disimpan.' : 'Barang ditambahkan.';
+    }
+  } catch (error) { $('#form-error').textContent = error.message; }
+  finally { busy = false; save.disabled = $('#cancel').disabled = false; }
+};
+$('#add').onclick = () => open('add');
+$('#cancel').onclick = () => dialog.close();
+dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+search.oninput = filter.onchange = render; retry.onclick = load;
+for (const key of stockKeys) key.onclick = () => { filter.value = key.dataset.stock; render(); };
+render(); load();
+</script>
+</html>

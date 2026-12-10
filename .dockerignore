@@ -1,0 +1,10 @@
+.git
+.aws
+.ssh
+.env*
+**/*.pem
+**/*.ppk
+**/*.key
+**/*.sqlite*
+**/*.db*
+**/__pycache__

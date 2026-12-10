@@ -1,0 +1,15 @@
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.pem
+*.ppk
+*.key
+.aws/
+.ssh/
+.env
+.env.*
+!.env.example
+__pycache__/

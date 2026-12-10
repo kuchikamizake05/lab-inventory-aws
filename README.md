@@ -1,102 +1,83 @@
-# Inventory API: Inventaris Peralatan Laboratorium
+# Inventaris Lab
 
-Proyek individu Cloud Computing Week 12 oleh Faaid Sakhaa (NIU 539398). **Track B: EC2, Docker, dan Amazon ECR.**
+Aplikasi inventaris peralatan laboratorium untuk tugas individu Cloud Computing **Week 14**. Pengguna bisa menambah, mencari, memfilter, mengubah, dan menghapus barang, serta melihat ringkasan stok. Aplikasi memakai data demo, bukan inventaris produksi.
 
-## Gambaran proyek
+**Deployment terverifikasi, 10 Desember 2026:** satu EC2 Amazon Linux 2023 di Sandbox AWS Academy Cloud Foundations, `us-east-1`. Docker Compose menjalankan web dan API. SQLite disimpan dalam volume bernama. Dashboard diakses lewat SSH tunnel, tanpa ALB atau ECR. Lingkungan ini adalah **Sandbox Cloud Foundations**, bukan enrollment AWS Learner Lab terpisah.
 
-Inventory API adalah aplikasi awal untuk mengelola barang laboratorium melalui operasi create, read, update, dan delete (CRUD). Petugas nantinya direncanakan menggunakan Inventory Web untuk mengakses API. Saat ini baru API yang tersedia; Inventory Web masih berupa rencana.
+## Arsitektur as-built
 
-```text
-Petugas → Inventory Web (rencana) → Inventory API → penyimpanan sementara di memori
-Git → Docker build → ECR privat → EC2 Cloud9 → pengujian lewat localhost
+```mermaid
+flowchart LR
+    B["Browser / curl · localhost:18144"]
+    subgraph AWS["AWS Academy Sandbox · us-east-1"]
+      subgraph EC2["EC2 · Amazon Linux 2023 · t3.micro"]
+        SSH["sshd · TCP 22 · sumber IPv4 /32"]
+        WEB["Web container · 127.0.0.1:8081 di host"]
+        API["Node.js API · api:8080 · jaringan Compose"]
+        DB[("SQLite · /data/inventory.sqlite · volume Docker pada EBS")]
+        SSH -->|forward ke loopback| WEB
+        WEB -->|proxy /api| API
+        API -->|baca / tulis| DB
+      end
+    end
+    B -->|SSH local port forwarding| SSH
 ```
 
-**Batasan:** data disimpan di memori dan hilang ketika aplikasi dihentikan atau dimulai ulang. Belum ada database, autentikasi, maupun antarmuka web. Gunakan data contoh, bukan inventaris asli.
-
-## Struktur repository
-
-| File | Fungsi |
+| Komponen | Fungsi |
 | --- | --- |
-| `api.mjs` | Implementasi HTTP API dan penyimpanan sementara. |
-| `api.test.mjs` | Pengujian otomatis API. |
-| `Dockerfile` | Konfigurasi image aplikasi. |
-| `README.md` | Gambaran proyek dan panduan penggunaan. |
+| Amazon EC2 dan EBS gp2 | Host aplikasi dan storage host untuk volume Docker. |
+| Security group | SSH dari satu IPv4 /32. Port web dan API tidak dibuka ke internet. |
+| Docker Engine, Compose, Buildx | Build dari source dan jalankan dua container. Base image `node:24-alpine` ditarik dari Docker Hub. |
+| Node.js 24 dan SQLite | HTTP API dan database file dengan modul bawaan `node:sqlite`. |
+| HTML/CSS/JS dan Inter | Dashboard tanpa framework atau CDN font. Lisensi Inter ada di [Inter-LICENSE.txt](web/Inter-LICENSE.txt). |
 
-## Model data dan endpoint
+Satu instance dan SQLite cukup untuk demo, tetapi bukan desain high availability. Volume bertahan saat container dibuat ulang, bukan setelah volume dihapus atau akun Sandbox dibersihkan.
 
-Sebuah item memiliki `itemId` (UUID), `name` (teks, maksimal 120 karakter), dan `quantity` (bilangan bulat tidak negatif).
+## Mulai cepat
 
-| Metode | Endpoint | Kegunaan | Respons sukses |
-| --- | --- | --- | --- |
-| GET | `/health` | Memeriksa bahwa API merespons. | 200 |
-| POST | `/items` | Menambahkan barang. | 201 |
-| GET | `/items/{id}` | Membaca barang berdasarkan ID. | 200 |
-| PUT | `/items/{id}` | Mengganti nama dan jumlah barang. | 200 |
-| DELETE | `/items/{id}` | Menghapus barang. | 204 |
-
-ID barang diperoleh dari respons POST. Endpoint daftar semua barang belum tersedia.
-
-## Menjalankan secara lokal
-
-**Prasyarat:** Node.js yang mendukung ES modules dan `node --test`. Proyek menggunakan modul bawaan Node.js dan tidak memerlukan instalasi paket tambahan.
-
-1. Buka terminal pada folder repository.
-2. Jalankan pengujian: `node --test api.test.mjs`.
-3. Jalankan aplikasi: `node api.mjs`.
-4. Di terminal lain, periksa `curl http://localhost:8080/health`. Respons yang diharapkan: `{"status":"ok"}`.
-
-Contoh membuat barang dengan PowerShell:
-
-```powershell
-Invoke-RestMethod -Method Post -Uri http://localhost:8080/items -ContentType 'application/json' -Body '{"name":"Laptop","quantity":2}'
-```
-
-Gunakan `itemId` dari respons sebagai pengganti `ID_ITEM` untuk membaca, memperbarui, atau menghapusnya:
-
-```powershell
-Invoke-RestMethod -Method Get -Uri http://localhost:8080/items/ID_ITEM
-Invoke-RestMethod -Method Put -Uri http://localhost:8080/items/ID_ITEM -ContentType 'application/json' -Body '{"name":"Laptop","quantity":3}'
-Invoke-RestMethod -Method Delete -Uri http://localhost:8080/items/ID_ITEM
-```
-
-## Menjalankan dengan Docker
-
-Pastikan Docker sudah aktif, lalu jalankan:
+Prasyarat: Docker + Compose + Buildx. Node.js 24 diperlukan untuk tes native; tidak ada dependensi npm yang perlu diinstal.
 
 ```sh
-docker build -t inventory-api:week12 .
-docker run --rm -p 127.0.0.1:8080:8080 inventory-api:week12
+git clone https://github.com/kuchikamizake05/lab-inventory-aws.git
+cd lab-inventory-aws
+docker compose up --build -d --wait
+curl -fsS http://127.0.0.1:8081/api/health
 ```
 
-Pada terminal lain, buka `http://localhost:8080/health`. Tekan Ctrl+C pada terminal container untuk menghentikannya. Pemetaan ke `127.0.0.1` membatasi akses port ke komputer tempat Docker berjalan.
+Buka [dashboard lokal](http://127.0.0.1:8081/). Untuk deployment EC2, SSH tunnel, tes, dan cleanup, lihat [runbook Week 14](Week14.md).
 
-## Deployment AWS dan hasil pengujian
+## Endpoint API
 
-Image `week12` dibuat dengan Docker dan diunggah ke ECR privat di `us-east-1`. Pada 26 November 2026, image ditarik dan dijalankan di EC2 `t3.small` melalui Cloud9 (mode SSH), menggunakan kredensial sesi lab. Port aplikasi hanya dipetakan ke loopback EC2.
+Gunakan prefiks `/api` dari browser atau curl melalui web. API internal Compose tidak memakai prefiks itu dan tidak punya host port.
 
-Untuk mengulang dari EC2 dengan Docker dan izin pull ECR:
+| Metode | Path melalui web | Hasil sukses |
+| --- | --- | --- |
+| GET | `/api/health` | 200, status API |
+| GET | `/api/items` | 200, daftar barang |
+| POST | `/api/items` | 201, barang baru dengan UUID |
+| GET | `/api/items/{id}` | 200, detail barang |
+| PUT | `/api/items/{id}` | 200, nama dan jumlah diperbarui |
+| DELETE | `/api/items/{id}` | 204, barang dihapus |
 
-```bash
-REGISTRY="<account-id>.dkr.ecr.us-east-1.amazonaws.com"
-IMAGE="$REGISTRY/inventory-api-539398:week12"
-aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$REGISTRY"
-docker pull "$IMAGE"
-docker run --rm -p 127.0.0.1:8080:8080 "$IMAGE"
-```
+Contoh body POST/PUT: `{"name":"Laptop praktikum","quantity":3}`. Nama wajib diisi (maksimal 120 karakter); jumlah harus bilangan bulat tidak negatif. ID tidak dikenal mengembalikan 404.
 
-Ganti `<account-id>` dengan ID akun lab yang punya akses ke image. Gunakan terminal EC2 lain untuk menjalankan tes. Hasil yang terverifikasi: `GET /health` mengembalikan `{"status":"ok"}`; create **201**, read **200**, update **200**, delete **204**, dan read setelah item dihapus **404**.
+## Hasil pengujian AWS
 
-Repository berisi starter API; Inventory Web dan pipeline CI/CD belum diimplementasikan. Tangkapan layar AWS ada di laporan tugas, bukan di repository publik.
+| Uji | Hasil yang diamati |
+| --- | --- |
+| CRUD | POST 201 → GET 200 → PUT 200 → DELETE 204 → GET 404. |
+| Validasi | Jumlah negatif ditolak dengan HTTP 400. |
+| Persistensi | ID yang sama dan jumlah 8 terbaca setelah container API dibuat ulang menggunakan volume yang sama. |
+| Recovery | Saat API dimatikan, health via web 502. Setelah dinyalakan, health 200 dan data tetap terbaca. |
+| Akses jaringan | Health via SSH tunnel 200; percobaan langsung ke port publik 8081 timeout. |
 
-## Membuka file Git bundle
+Uji recovery ini mencakup kegagalan **container API**, bukan pemulihan host EC2 atau pemulihan backup. Lihat [runbook Week 14](Week14.md) untuk cara mereproduksi hasil.
 
-Git bundle adalah arsip repository Git yang bisa diklon tanpa internet. Ekstrak ZIP pengumpulan terlebih dahulu, lalu buka terminal di folder yang berisi file `.bundle`:
+## Struktur repo
 
-```sh
-git clone 539398_CC_Repository_updated.bundle inventory-project
-cd inventory-project
-git log --oneline
-node --test api.test.mjs
-```
+- `api.mjs`, `api.test.mjs`: API, skema SQLite, dan tes backend.
+- `web/`: dashboard, proxy API, font, dan tes browser.
+- `Dockerfile`, `web/Dockerfile`, `compose.yaml`: konfigurasi runtime.
+- `verify-week14.sh`: pengujian end-to-end pada host Linux.
 
-Sesuaikan nama file jika nama bundle berbeda. Bundle menyertakan riwayat Git yang tersedia saat dibuat; jalankan panduan lokal di atas setelah clone.
+Dokumentasi deployment sebelumnya tersedia di [README Week 12 pada commit lama](https://github.com/kuchikamizake05/lab-inventory-aws/blob/7e314fc/README.md). Week 12 memakai penyimpanan memori; hasilnya tidak dipakai sebagai bukti persistensi Week 14.
